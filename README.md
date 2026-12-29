@@ -6,7 +6,7 @@
 
 A lightweight, SQLite-backed workflow checkpoint library for trusted Python applications. Persist ordered steps, claim attempts atomically and recover after a verified worker exit. A single transaction commits your local SQL effect and its receipt. No resident model, external service or runtime package dependencies are required.
 
-> **Status:** MIT-licensed development preview, `0.1.0.dev2`. Earlier independent review identified material defects, and a second independent review did not complete; there is no independently accepted verdict. This preview addresses ordinary clock and historical receipt consistency findings. Source and installed-wheel tests have passed locally; GitHub Actions compatibility matrix is configured, but no completed cross-platform run is claimed. This is not a production-ready release or a published package-index distribution.
+> **Status:** MIT-licensed development preview, `0.1.0.dev2`. Earlier independent review identified material defects, and a second independent review did not complete; there is no independently accepted verdict. This preview addresses ordinary clock and historical receipt consistency findings. Source and installed-wheel tests have passed locally; GitHub Actions [CI run 52465708051](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051) passed all 12 jobs for tested commit [75812e3](https://github.com/sbtook/stepseal-sqlite/commit/75812e3f8f92adb8604fc996ca844bef36b85225). This is not a production-ready release or a published package-index distribution.
 
 ## Why this component?
 
@@ -36,7 +36,7 @@ For the example, three fictional records are processed. The checkpoint object is
 Final application rows: [('record-a',), ('record-b',), ('record-c',)]
 ```
 
-The example uses a temporary database and removes it on exit. It never contacts an agent provider or uses credentials. Runtime dependencies: Python standard library. Build dependencies: setuptools and wheel, resolved by pip. See [installation and CI](docs/VALIDATION.md) for what was verified locally.
+The example uses a temporary database and removes it on exit. It never contacts an agent provider or uses credentials. Runtime dependencies: Python standard library. Build dependencies: setuptools and wheel, resolved by pip. See [installation and CI](docs/VALIDATION.md) for local and cross-platform verification details.
 
 ## A minimal API example
 
@@ -99,7 +99,7 @@ The callback operates through structured `LocalSQL.select`, `insert`, `update`, 
 | Local process interruption | Child exit before commit rolled back; child exit after commit preserved the receipt; exit after claim recovered using host pre-saved token |
 | Concurrency | Eight competing threads produced a single claimed attempt |
 | Demo | Three distinct committed records after reopening the checkpoint |
-| Linux / macOS, Python 3.10–3.13 | CI matrix is defined, not yet executed |
+| Ubuntu / Windows / macOS, Python 3.10–3.13 | [CI run 52465708051](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051): 12/12 jobs passed installation, regression tests and the example at commit `75812e3` |
 
 The earlier audit reproduced an escaped write after a constraint rollback; corresponding revised structured capability regression demonstrates zero escaped writes and one effect after verified recovery. A separate re-review is required before publication. These results are from synthetic fixtures on a local database, not production validation or an independent guarantee. See [validation](docs/VALIDATION.md).
 

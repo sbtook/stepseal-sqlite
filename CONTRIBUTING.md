@@ -23,4 +23,4 @@ Tests should use temporary synthetic SQLite data, not production databases, pers
 - Never include actual checkpoint DBs, credentials, machine-specific paths or unpublished private project source in a contribution.
 - Review provenance and rights before accepting contributed code.
 
-Public issue and pull request templates are prepared. Maintainers review each submission and decide whether to merge it. Cross-platform CI and independent acceptance remain unverified until results are available.
+Public issue and pull request templates are prepared. Maintainers review each submission and decide whether to merge it. The initial [CI run 52465708051](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051) passed all 12 matrix jobs on commit `75812e3`; later contributions need their own CI results. Independent acceptance remains incomplete.

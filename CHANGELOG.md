@@ -7,6 +7,7 @@ This changelog describes development previews; no stable or package-index releas
 - Preserve valid observed clock floor across handled failed operations and reopen; report clock provider failure explicitly and suspend writes on clock-floor persistence failure until host reconciliation.
 - Check prior completed step receipt history before allowing subsequent claims or callback invocation. A damaged prefix remains unresolved; no fabricated receipt or automatic repair.
 - Add ordinary data-integrity regressions for expired observed time followed by provider failure, failed reopen, repeated request failure, storage reconciliation and missing/inconsistent predecessor receipts. The prior second independent review was incomplete; no independent passing verdict.
+- Initial [CI run 52465708051](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051) passed all 12 OS/Python matrix jobs at commit `75812e3`; this does not constitute production readiness or independent acceptance.
 
 ## 0.1.0.dev1 — revised after independent review
 

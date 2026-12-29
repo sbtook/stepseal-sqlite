@@ -1,0 +1,11 @@
+# Exclude local data and generated artifacts.
+__pycache__/
+*.py[cod]
+*.sqlite*
+*.db*
+.env*
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/

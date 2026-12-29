@@ -6,7 +6,7 @@
 
 这是一个独立的轻量 Python 库，面向受信宿主中的顺序任务。利用 SQLite 保留任务游标、尝试次数以及提交回执。本地业务 SQL 与回执使用同一事务，不依赖云服务、常驻模型或任何第三方运行时包。
 
-> 当前为 MIT 许可下的开发预览版 `0.1.0.dev2`，并非生产就绪版本。先前的独立审查发现了实质性问题，第二次独立审查未完成，没有通过结论。本版修复普通时钟与历史回执一致性问题。本地测试已通过；GitHub CI 12 个跨平台任务全部通过，详见[实际测试](#实际测试)。
+> 当前为 MIT 许可下的 beta 候选版 `0.1.0b1`（计划 GitHub 预发布标签 `v0.1.0-beta.1`），并非生产就绪版本。先前的独立审查发现了实质性问题，第二次独立审查未完成，没有通过结论。本次候选保留上一开发预览版的实现与测试，仅更新版本与发布文档。上一预览版 GitHub CI 12 个跨平台任务全部通过，详见[实际测试](#实际测试)；beta 发布前仍需独立验收与该版本的新 CI 结果。
 
 ## 3 分钟快速体验
 
@@ -17,6 +17,8 @@ python -m pip install .
 python examples/local_workflow.py
 python -m unittest discover -s tests -v
 ```
+
+预发布安装包正式发布后，可从 [Releases 页面](https://github.com/sbtook/stepseal-sqlite/releases) 下载 `stepseal_sqlite-0.1.0b1-py3-none-any.whl`，本地执行 `python -m pip install ./stepseal_sqlite-0.1.0b1-py3-none-any.whl`。发布前请从源码安装。
 
 示例用临时数据库执行三个虚构任务，中途重新打开检查点，最后打印三条已提交的记录，不需要账号、密钥或网络服务。
 
@@ -47,7 +49,7 @@ flowchart LR
 
 ## 实际测试
 
-Windows CPython 3.12.7、SQLite 3.45.3，源代码及独立安装环境各通过 37 项测试。包括 8 线程竞争只领取一次、真实子进程在提交前退出的回滚、提交后退出的回执恢复、领取后回执丢失的恢复、约束回滚后捕获异常继续执行的拒绝、日预算、截止时间、旧令牌拒绝。GitHub Actions [第 52465708051 次运行](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051) 验证了提交 `75812e3f8f92adb8604fc996ca844bef36b85225`：Ubuntu、Windows、macOS 与 Python 3.10、3.11、3.12、3.13 的 12 个矩阵任务全部成功，均通过安装、回归测试及示例运行。此结果不等于生产就绪或独立审查通过。
+上一开发预览版在 Windows CPython 3.12.7、SQLite 3.45.3 环境下，源代码及独立安装环境各通过 37 项测试。当前 beta 候选版在 Windows CPython 3.13.9、SQLite 3.51.0 环境下，源代码及独立安装环境同样各通过 37 项测试。包括 8 线程竞争只领取一次、真实子进程在提交前退出的回滚、提交后退出的回执恢复、领取后回执丢失的恢复、约束回滚后捕获异常继续执行的拒绝、日预算、截止时间、旧令牌拒绝。上一开发预览版 GitHub Actions [第 52465708051 次运行](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051) 验证了提交 `75812e3f8f92adb8604fc996ca844bef36b85225`：Ubuntu、Windows、macOS 与 Python 3.10、3.11、3.12、3.13 的 12 个矩阵任务全部成功，均通过安装、回归测试及示例运行。此结果不等于生产就绪或独立审查通过。
 
 ## 安全与适用边界
 

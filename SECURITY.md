@@ -12,4 +12,4 @@ A useful report includes the tested version/platform, safe fictional reproductio
 
 ## Supported versions
 
-`0.1.0.dev2` is a development preview with no formal security-support commitment. The earlier second independent review did not complete; ordinary local tests are not independent acceptance or security assurance, a migration compatibility policy or a production-readiness claim.
+`0.1.0b1` is a beta candidate with no formal security-support commitment. The earlier second independent review did not complete; ordinary local tests are not independent acceptance or security assurance, a migration compatibility policy or a production-readiness claim.

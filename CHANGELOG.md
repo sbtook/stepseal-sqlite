@@ -1,6 +1,12 @@
 # Changelog
 
-This changelog describes development previews; no stable or package-index release is claimed.
+This changelog describes development previews and the beta candidate; no stable or package-index release is claimed.
+
+## 0.1.0b1 (candidate; planned GitHub tag `v0.1.0-beta.1`)
+
+- Preserve the development preview's implementation, example, tests and MIT license without byte changes.
+- Update Python package version to PEP 440 beta notation, and describe source/wheel installation for the planned GitHub prerelease.
+- The preceding preview passed its 12-job CI matrix; this exact beta candidate requires fresh CI and independent acceptance. No production-readiness claim.
 
 ## 0.1.0.dev2 — ordinary data consistency revision
 

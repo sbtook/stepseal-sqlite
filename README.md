@@ -6,7 +6,7 @@
 
 A lightweight, SQLite-backed workflow checkpoint library for trusted Python applications. Persist ordered steps, claim attempts atomically and recover after a verified worker exit. A single transaction commits your local SQL effect and its receipt. No resident model, external service or runtime package dependencies are required.
 
-> **Status:** MIT-licensed development preview, `0.1.0.dev2`. Earlier independent review identified material defects, and a second independent review did not complete; there is no independently accepted verdict. This preview addresses ordinary clock and historical receipt consistency findings. Source and installed-wheel tests have passed locally; GitHub Actions [CI run 52465708051](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051) passed all 12 jobs for tested commit [75812e3](https://github.com/sbtook/stepseal-sqlite/commit/75812e3f8f92adb8604fc996ca844bef36b85225). This is not a production-ready release or a published package-index distribution.
+> **Status:** MIT-licensed beta candidate, `0.1.0b1` (planned GitHub prerelease tag `v0.1.0-beta.1`). Earlier independent review identified material defects, and a second independent review did not complete; there is no independently accepted verdict. This beta candidate preserves the preceding development preview's implementation and tests; it changes version metadata and release documentation only. Source and installed-wheel tests have passed locally; GitHub Actions [CI run 52465708051](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051) passed all 12 jobs for the preceding preview's tested commit [75812e3](https://github.com/sbtook/stepseal-sqlite/commit/75812e3f8f92adb8604fc996ca844bef36b85225). A fresh CI run and independent acceptance are required for the exact beta candidate before release. This is not production-ready or a published package-index distribution.
 
 ## Why this component?
 
@@ -35,6 +35,8 @@ For the example, three fictional records are processed. The checkpoint object is
 ```text
 Final application rows: [('record-a',), ('record-b',), ('record-c',)]
 ```
+
+For a published prerelease wheel, download the verified `stepseal_sqlite-0.1.0b1-py3-none-any.whl` from the project's [Releases page](https://github.com/sbtook/stepseal-sqlite/releases) and install locally with `python -m pip install ./stepseal_sqlite-0.1.0b1-py3-none-any.whl`. Until the prerelease is published, install from the checked-out source.
 
 The example uses a temporary database and removes it on exit. It never contacts an agent provider or uses credentials. Runtime dependencies: Python standard library. Build dependencies: setuptools and wheel, resolved by pip. See [installation and CI](docs/VALIDATION.md) for local and cross-platform verification details.
 
@@ -95,7 +97,8 @@ The callback operates through structured `LocalSQL.select`, `insert`, `update`, 
 
 | Environment / property | Evidence |
 | --- | --- |
-| Windows, CPython 3.12.7, SQLite 3.45.3 | 37/37 regression tests passed from source; 37/37 from an installed wheel in a clean venv |
+| Preceding development preview: Windows, CPython 3.12.7, SQLite 3.45.3 | 37/37 regression tests passed from source; 37/37 from an installed wheel in a clean venv |
+| Beta candidate: Windows, CPython 3.13.9, SQLite 3.51.0 | 37/37 regression tests passed from source; 37/37 from an installed wheel in a clean venv |
 | Local process interruption | Child exit before commit rolled back; child exit after commit preserved the receipt; exit after claim recovered using host pre-saved token |
 | Concurrency | Eight competing threads produced a single claimed attempt |
 | Demo | Three distinct committed records after reopening the checkpoint |

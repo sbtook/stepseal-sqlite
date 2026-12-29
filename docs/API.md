@@ -1,4 +1,4 @@
-# API reference (`0.1.0.dev2`, development preview)
+# API reference (`0.1.0b1`, beta candidate)
 
 `from stepseal_sqlite import Checkpoints, LocalSQL, UnknownReceipt, ClockUnavailable`
 
@@ -17,7 +17,7 @@ The trusted host precreates its own ordinary tables and stores a claim token bef
 | `receipt(op_id)` | Step ID | `committed`, `unknown`, `not_committed`, or `missing`; committed returns normalized result; unknown includes lock/inconsistency |
 | `recover_local(op_id, token, *, verified_worker_exit=False)` | Original pre-saved token and trusted exit confirmation | `committed`, `pending`, `expired`, `failed` or `unknown`; rejects unverified/stale requests |
 
-`LocalSQL` exposes only `select(table, columns, where=None, limit=100)`, `insert(table, values)`, `update(table, values, where=...)`, and `delete(table, where=...)`. Mapping conditions are equality (None means IS NULL); update/delete require a nonempty condition. Identifiers are bounded simple names; method values are SQLite-bound scalars. Table names must be in the persisted grant. No raw SQL, DDL, views, virtual tables, trigger or foreign-key grants. Precreate tables outside callbacks using the trusted host; avoid untrusted schema, UDFs and external callbacks. A failed operation poisons the entire callback, including if its exception is caught. Results must be JSON serializable and at most 64 KiB; tuple compatibility is normalized to JSON array on first and replayed return. None is legal JSON null; use receipt status to distinguish committed null from absence.
+`LocalSQL` exposes only `select(table, columns, *, where=None, limit=100)`, `insert(table, values)`, `update(table, values, *, where)`, and `delete(table, *, where)`. Mapping conditions are equality (None means IS NULL); update/delete require a nonempty condition. Identifiers are bounded simple names; method values are SQLite-bound scalars. Table names must be in the persisted grant. No raw SQL, DDL, views, virtual tables, trigger or foreign-key grants. Precreate tables outside callbacks using the trusted host; avoid untrusted schema, UDFs and external callbacks. A failed operation poisons the entire callback, including if its exception is caught. Results must be JSON serializable and at most 64 KiB; tuple compatibility is normalized to JSON array on first and replayed return. None is legal JSON null; use receipt status to distinguish committed null from absence.
 
 ## Lifecycle and recovery
 

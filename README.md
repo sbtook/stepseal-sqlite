@@ -1,48 +1,46 @@
 # StepSeal SQLite
 
-**Resume a local agent workflow without repeating a committed database mutation.**
+**Resume interrupted Python workflows without repeating committed SQLite changes.**
 
-[简体中文](README.zh-CN.md) · [API reference](docs/API.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.zh-CN.md) · [API reference](docs/API.md) · [Validation](docs/VALIDATION.md) · [MIT License](LICENSE)
 
-A lightweight, SQLite-backed workflow checkpoint library for trusted Python applications. Persist ordered steps, claim attempts atomically and recover after a verified worker exit. A single transaction commits your local SQL effect and its receipt. No resident model, external service or runtime package dependencies are required.
+StepSeal is a small checkpoint library for local workflows, background jobs and agent applications. It records ordered steps, their claims and their results in SQLite. Your application changes and the corresponding receipt commit in the same transaction, so a restarted worker can tell what finished and what still needs attention.
 
-> **Status:** MIT-licensed beta candidate, `0.1.0b1` (planned GitHub prerelease tag `v0.1.0-beta.1`). Earlier independent review identified material defects, and a second independent review did not complete. This beta candidate preserves the preceding development preview's implementation and tests; it changes version metadata and release documentation only. Source and installed-wheel tests have passed locally. GitHub Actions [CI run 52553848679](https://github.com/sbtook/stepseal-sqlite/actions/runs/52553848679) passed all 12 jobs for the tested beta commit [e797704](https://github.com/sbtook/stepseal-sqlite/commit/e797704b19c76b9030de7bb9fee9366535820563) after the previously cancelled macOS/Python 3.11 job was rerun successfully. Independent review accepted the source and CI evidence for that fixed commit only. Release approval remains separate and pending. This candidate is not yet released, production-ready or a published package-index distribution.
+Python 3.10+. No runtime dependencies beyond the standard library. No model calls, message queue or extra server required.
 
-## Why this component?
+## When is it useful?
 
-An autonomous agent may be interrupted between two operations. If it simply restarts the entire plan, it can repeat work that was already committed. Checkpoints make the local progress explicit, durable and observable.
+Imagine a job that processes records A, B and C. It finishes B, commits the change, and then the process stops before reporting success. On restart, should it run B again?
 
-| Capability | Mechanism |
-| --- | --- |
-| Resume a workflow | Ordered steps stored in SQLite; `next_step` selects the first unfinished step |
-| Avoid repeat local effects | Application SQL and receipt share one transaction |
-| Handle interruption | A committed receipt wins; running remains unknown until trusted reconciliation |
-| Fence stale workers | A new claim token prevents an old running claim from committing |
-| Bound attempts | Durable UTC-day budget, per-step attempt cap and workflow deadline |
+StepSeal keeps a durable receipt with each committed local change. A restarted host can read that receipt and continue at C instead of applying B twice. If the result is unknown, it waits for reconciliation rather than guessing.
 
-## Three-minute quick start
+- **Resume in order:** keep the first unfinished step across database reopen.
+- **Commit once locally:** write application SQL and its receipt in one SQLite transaction.
+- **Recover a stopped worker:** reconcile the original claim after the trusted host confirms worker exit.
+- **Limit attempts:** persist per-step attempt limits, UTC-day claim budgets and workflow deadlines.
 
-From this local source tree, with Python 3.10+ available. A virtual environment is recommended. Activate it using your platform's normal method, then run:
+## Try it
+
+Clone or download this repository. In a fresh virtual environment, run from the source directory:
 
 ```sh
 python -m pip install .
 python examples/local_workflow.py
-python -m unittest discover -s tests -v
 ```
 
-For the example, three fictional records are processed. The checkpoint object is reopened after the first two steps; the last step then completes. Its actual final output includes:
+Use `python3` if that is how your system provides Python. The package builds with setuptools and wheel but has no third-party runtime dependencies.
+
+The [example](examples/local_workflow.py) runs a three-step workflow in a temporary database. After two records, it releases and reopens the checkpoint object. The last step finishes, producing:
 
 ```text
 Final application rows: [('record-a',), ('record-b',), ('record-c',)]
 ```
 
-For a published prerelease wheel, download the verified `stepseal_sqlite-0.1.0b1-py3-none-any.whl` from the project's [Releases page](https://github.com/sbtook/stepseal-sqlite/releases) and install locally with `python -m pip install ./stepseal_sqlite-0.1.0b1-py3-none-any.whl`. Until the prerelease is published, install from the checked-out source.
-
-The example uses a temporary database and removes it on exit. It never contacts an agent provider or uses credentials. Runtime dependencies: Python standard library. Build dependencies: setuptools and wheel, resolved by pip. See [installation and CI](docs/VALIDATION.md) for local and cross-platform verification details.
+The example needs no account or API key and cleans up its temporary database. It demonstrates reopening, not a crash. Actual process interruptions are covered by the tests below.
 
 ## A minimal API example
 
-The host precreates ordinary application tables, grants specific table names at initialization, and supplies a trusted callback. The callback receives a narrow `LocalSQL` capability instead of a raw connection. This example uses a temporary database so repeated runs are independent:
+Create your own table once, grant it to the library, and commit a step:
 
 ```python
 from contextlib import closing
@@ -72,59 +70,53 @@ with TemporaryDirectory() as tmp:
         print(cp.receipt(step["op_id"]))
 ```
 
-For recovery, a **trusted host** must establish worker exit and retain its pre-generated token (saved before dispatch, even if claim response is lost). It may then call `recover_local(op_id, old_token, verified_worker_exit=True)`. A timeout or missing response alone is not proof the worker stopped. Each claim permits one callback invocation only, even if it fails; verified recovery followed by a fresh claim consumes a fresh attempt and uses a different token. Failed callbacks cannot continue writing after a caught SQL error. `next_step() == None` can mean done, failed, or running; use `workflow_status` and `receipt` to distinguish them. The host remains responsible for authentication, authorization and worker lifecycle.
+Use `create`, `next_step`, `claim`, `commit_local` and `receipt` from the same workflow. To reconcile an interrupted running step, a trusted host must keep the original pre-dispatch token and independently establish worker exit before calling `recover_local(op_id, old_token, verified_worker_exit=True)`. A timeout is not evidence that a worker stopped. Reclaimed work needs a fresh token and consumes a fresh attempt. `next_step() is None` may mean done, failed or waiting on a claim; read `workflow_status` and `receipt`.
 
-## Architecture
+For each method, return state and recovery rule, see the [API reference](docs/API.md).
+
+## How it works
 
 ```mermaid
 flowchart LR
-    H[Trusted host / agent runtime] --> C[Checkpoints API]
-    C --> W[Workflow & ordered steps]
-    C --> A[Durable attempt budget]
-    C --> X[Same-connection local transaction]
-    X --> E[Application SQL effect]
-    X --> R[Committed receipt & cursor]
-    W --> D[(Local SQLite)]
-    A --> D
+    H[Host / worker manager] --> C[Checkpoints API]
+    C --> W[Ordered steps and claims]
+    C --> T[One SQLite transaction]
+    T --> E[Application change]
+    T --> R[Receipt and step progress]
+    W --> D[(SQLite)]
     E --> D
     R --> D
-    H -->|Verified worker exit + old claim| C
+    H -->|Verified exit and original claim token| C
 ```
 
-The callback operates through structured `LocalSQL.select`, `insert`, `update`, and `delete`, against only explicitly granted ordinary application tables on the same SQLite connection. Arbitrary SQL/DDL, triggers/FK grants and transaction control are unsupported. Schema changes happen in host-controlled setup, outside callbacks. A failed local transaction does not create a receipt. If a worker stops after the commit but before returning the result, the host can read the committed receipt without executing the mutation again. If the outcome is unknown, the host cannot automatically retry an external operation.
+The trusted callback uses `LocalSQL.select`, `insert`, `update` and `delete` against explicitly granted ordinary application tables. StepSeal owns the transaction. A failed operation poisons the callback; only a successfully committed local transaction has a committed receipt. If the worker exits after commit but before reporting success, the host can read the receipt without rerunning that change.
 
-## What was tested?
+## Tests and beta status
 
-| Environment / property | Evidence |
+```sh
+python -m unittest discover -s tests -v
+```
+
+The suite covers real subprocess exit before commit, after commit and after claim; eight competing threads; claim fencing; constraint rollback; clock/deadline handling; budget limits; receipt consistency. Tests use synthetic data.
+
+| Evidence | Result |
 | --- | --- |
-| Preceding development preview: Windows, CPython 3.12.7, SQLite 3.45.3 | 37/37 regression tests passed from source; 37/37 from an installed wheel in a clean venv |
-| Beta candidate: Windows, CPython 3.13.9, SQLite 3.51.0 | 37/37 regression tests passed from source; 37/37 from an installed wheel in a clean venv |
-| Beta candidate: Linux, CPython 3.12.16, SQLite 3.55.0 (independent reproduction) | 37/37 from source; 37/37 from an offline-built wheel installed in a clean venv; demo produced three distinct rows |
-| Local process interruption | Child exit before commit rolled back; child exit after commit preserved the receipt; exit after claim recovered using host pre-saved token |
-| Concurrency | Eight competing threads produced a single claimed attempt |
-| Demo | Three distinct committed records after reopening the checkpoint |
-| Preceding preview: Ubuntu / Windows / macOS, Python 3.10–3.13 | [CI run 52465708051](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051): 12/12 jobs passed installation, regression tests and the example at commit `75812e3` |
-| Beta candidate: Ubuntu / Windows / macOS, Python 3.10–3.13 | [CI run 52553848679](https://github.com/sbtook/stepseal-sqlite/actions/runs/52553848679), attempt 4: 12/12 final successful jobs at commit `e797704` (one previously cancelled job rerun) |
+| Beta source and installed wheel, Windows CPython 3.13.9 / SQLite 3.51.0 | 37/37 each |
+| Beta source and installed wheel, Linux CPython 3.12.16 / SQLite 3.55.0 | 37/37 each; example passed |
+| Ubuntu, Windows, macOS × Python 3.10–3.13, [CI 52553848679](https://github.com/sbtook/stepseal-sqlite/actions/runs/52553848679) | 12/12 final jobs at [`e797704`](https://github.com/sbtook/stepseal-sqlite/commit/e797704b19c76b9030de7bb9fee9366535820563) |
+| Same matrix, [CI 53252966536](https://github.com/sbtook/stepseal-sqlite/actions/runs/53252966536) | 12/12 at [`89b0497`](https://github.com/sbtook/stepseal-sqlite/commit/89b049731b1632538d465a558a12e2e4a202a403) (documentation update) |
 
-The earlier audit reproduced an escaped write after a constraint rollback; corresponding revised structured capability regression demonstrates zero escaped writes and one effect after verified recovery. Independent Linux reproduction and review of the fixed beta source and CI evidence are complete; a separate release decision is required before publication. These results are from synthetic fixtures on a local database, not production validation or a guarantee beyond the tested commit and environments. See [validation](docs/VALIDATION.md).
+Current package version: `0.1.0b1`, beta candidate. Install from source. A GitHub prerelease and package-index upload have not been announced. The results above apply to the specific tested revisions, not production workloads. For prior results, independent review scope and reproduction details, see [Validation](docs/VALIDATION.md).
 
 ## Scope and limitations
 
-- The callback must be **trusted** synchronous Python using only the structured `LocalSQL` capability and explicit table grant. Do not let model output generate arbitrary Python, use raw SQL or private connection internals, open another connection, change authorizers, access files or contact external services. The host precreates tables and owns schema changes.
-- The capability, statement-cache disablement, transaction guard and poisoning are defense in depth against accidental misuse, not a Python security sandbox. Trusted Python can still bypass the contract using introspection or external operations. Never execute untrusted user/model code. Authentication, authorization, encryption, retention, process exit validation and storage permissions belong to the host.
-- No distributed guarantees, external API idempotency, model inference or semantic truth checking. Running is unknown; lack of a receipt does not establish an external effect was absent.
-- One database is one trust boundary. Local disk is recommended; do not expose database access or receipts to untrusted users. Results are JSON, limited to 64 KiB. Observed clock values are retained across handled transaction failures and reopen; observed rollback is rejected. A failed clock provider raises `ClockUnavailable`; storage failure while persisting an observed floor pauses writes for that instance until host reconciliation with its retained floor. No elapsed time unobserved due to a crash can be reconstructed. A damaged preceding receipt blocks later claims and callback execution; restore from trusted backup or reconcile application records separately, not by synthesizing receipts. Receipt lock failures are returned as unknown, not rollback. The new schema is incompatible with the previous unpublished candidate; use a fresh database. No migration or long-term compatibility promise yet.
+- StepSeal is for trusted synchronous Python hosts sharing one local SQLite database. Only use its structured table capability inside a callback; do not execute model-generated code, arbitrary SQL, DDL, external API calls, filesystem operations or other connections in it. Views, virtual tables, triggers and foreign-key grants are not supported.
+- It is not a distributed workflow engine or a security sandbox. It cannot guarantee exactly-once effects outside its SQLite transaction. A missing receipt or unresolved claim does not prove an external action did not occur.
+- The host owns worker lifecycle, authentication, permissions, backups and clock reconciliation. If clock persistence fails or receipts are inconsistent, stop and reconcile against trusted records; never invent a receipt or treat a timeout as rollback.
+- Keep the database local and private. JSON result size is capped at 64 KiB. The beta schema differs from an earlier unpublished candidate; use a fresh database. No migration or production compatibility guarantee yet.
 
-## Project layout
+## Contribute
 
-```text
-src/stepseal_sqlite/     Library
-examples/                  Runnable local example
-tests/                     Standard-library regression suite
-docs/                      API and validation notes
-.github/                   Test workflow and issue/PR templates
-```
+Tell us about a local workflow that is difficult to resume, or report a problem with a minimal synthetic reproduction. The library stays small: see [`src/stepseal_sqlite/`](src/stepseal_sqlite), [`examples/`](examples) and [`tests/`](tests). Future priorities include clearer recovery examples, package distribution and compatibility testing; they are not promises of distributed execution.
 
-## License and contributions
-
-Licensed under the [MIT License](LICENSE), copyright 2026 sbtook. [Contributing](CONTRIBUTING.md) describes review practices. See [provenance](PROVENANCE.md) for source and dependency boundaries. No package-index availability or trademark rights are implied.
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Provenance](PROVENANCE.md) · [MIT License](LICENSE)

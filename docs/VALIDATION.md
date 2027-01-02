@@ -12,6 +12,8 @@ GitHub Actions [CI run 52465708051](https://github.com/sbtook/stepseal-sqlite/ac
 
 The beta candidate's [CI run 52553848679](https://github.com/sbtook/stepseal-sqlite/actions/runs/52553848679) at [commit e797704b19c76b9030de7bb9fee9366535820563](https://github.com/sbtook/stepseal-sqlite/commit/e797704b19c76b9030de7bb9fee9366535820563), triggered by push, reached 12/12 successful matrix jobs in attempt 4 (completed 2027-01-02 02:02:35 UTC). Attempt 3 had 11 successful jobs and one cancelled macOS/Python 3.11 job. The latter alone was completed successfully on the last attempt; the other eleven successful results were retained. All matrix jobs include installation, regression tests and the local demo.
 
+A subsequent documentation-only commit [`89b049731b1632538d465a558a12e2e4a202a403`](https://github.com/sbtook/stepseal-sqlite/commit/89b049731b1632538d465a558a12e2e4a202a403) passed [CI run 53252966536](https://github.com/sbtook/stepseal-sqlite/actions/runs/53252966536) on its first attempt (12/12 matrix jobs; completed 2027-01-02 05:16:51 UTC). The previously recorded source review remains explicitly scoped to `e797704`. This later CI is not a release decision.
+
 The supplied workflow uses read-only repository permissions, exact official Actions commit pins and has no publishing job. Evidence and the related independent acceptance are limited to the explicitly tested beta source commit and its CI, not subsequent documentation revisions or wider compatibility, a release/signature or production readiness. The beta has not been released; release approval remains separate and pending.
 
 Official action version references:

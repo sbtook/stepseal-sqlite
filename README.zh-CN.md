@@ -1,60 +1,101 @@
 # StepSeal SQLite
 
-**让本地 Agent 中断后继续执行，而不是重复提交已经完成的数据库操作。**
+**Python 任务中断后继续执行，不重复提交已经完成的 SQLite 操作。**
 
-[English](README.md) · [API 参考](docs/API.md) · [贡献指南](CONTRIBUTING.md) · [安全说明](SECURITY.md)
+[English](README.md) · [API 参考](docs/API.md) · [测试记录](docs/VALIDATION.md) · [MIT 许可证](LICENSE)
 
-这是一个独立的轻量 Python 库，面向受信宿主中的顺序任务。利用 SQLite 保留任务游标、尝试次数以及提交回执。本地业务 SQL 与回执使用同一事务，不依赖云服务、常驻模型或任何第三方运行时包。
+StepSeal 是一个轻量级本地任务检查点库，适用于顺序工作流、后台任务和 Agent 应用。它用 SQLite 记录步骤、领取状态及执行结果，让业务数据变更与执行回执在同一个事务中提交。程序重启后，可以知道哪些步骤已经完成，哪些还需要处理。
 
-> 当前为 MIT 许可下的 beta 候选版 `0.1.0b1`（计划 GitHub 预发布标签 `v0.1.0-beta.1`），并非生产就绪版本。先前的独立审查发现了实质性问题，第二次独立审查未完成。本次候选保留上一开发预览版的实现与测试，仅更新版本与发布文档。Beta 测试提交 [e797704](https://github.com/sbtook/stepseal-sqlite/commit/e797704b19c76b9030de7bb9fee9366535820563) 的 GitHub Actions [第 52553848679 次运行](https://github.com/sbtook/stepseal-sqlite/actions/runs/52553848679) 已全部通过 12 个矩阵任务，原取消的 macOS/Python 3.11 任务已补跑成功。独立审查认可该固定提交的源码及 CI 证据。详见[实际测试](#实际测试)。目前尚未发布，仍须另行作出发布决定。
+支持 Python 3.10 及以上。运行只需要标准库，无需模型调用、消息队列或额外服务。
 
-## 3 分钟快速体验
+## 什么时候用得上？
 
-本地源代码目录中使用 Python 3.10+，建议先创建并激活虚拟环境，再执行：
+假设一个任务需要处理 A、B、C 三条记录。B 已写入数据库，程序却在返回成功之前中断。重启时，应该重新处理 B 吗？
+
+StepSeal 会把本地操作和对应回执一同保存。重启后，宿主程序可以通过回执确认 B 已经提交，从 C 继续；如果结果仍不确定，就等待核对，而不是盲目重试。
+
+- **按序续跑：** 数据库重新打开后，继续定位第一个未完成步骤。
+- **本地事务提交：** 业务 SQL 和回执在同一个 SQLite 事务中完成。
+- **中断后恢复：** 宿主确认原执行进程已退出后，使用原领取令牌核对任务状态。
+- **限制尝试次数：** 持久记录单步上限、UTC 日领取预算及任务截止时间。
+
+## 快速开始
+
+克隆或下载仓库，建议新建虚拟环境，在源码目录运行：
 
 ```sh
 python -m pip install .
 python examples/local_workflow.py
-python -m unittest discover -s tests -v
 ```
 
-预发布安装包正式发布后，可从 [Releases 页面](https://github.com/sbtook/stepseal-sqlite/releases) 下载 `stepseal_sqlite-0.1.0b1-py3-none-any.whl`，本地执行 `python -m pip install ./stepseal_sqlite-0.1.0b1-py3-none-any.whl`。发布前请从源码安装。
+如果系统使用 `python3`，将 `python` 替换即可。安装时使用 setuptools 和 wheel 构建，运行无第三方依赖。
 
-示例用临时数据库执行三个虚构任务，中途重新打开检查点，最后打印三条已提交的记录，不需要账号、密钥或网络服务。
+[示例](examples/local_workflow.py) 在临时数据库中运行三步任务。处理前两条记录后，结束当前检查点对象，再重新打开继续执行，最后输出：
 
-## 核心流程
+```text
+Final application rows: [('record-a',), ('record-b',), ('record-c',)]
+```
+
+不需要账号或密钥，退出时会清理临时数据库。这个示例验证的是重开后继续执行，而非真实崩溃；实际进程中断由回归测试覆盖。
+
+## 最小 API 用法
+
+宿主先创建普通业务表并明确授权，然后通过 `Checkpoints` 处理任务：
+
+| 接口 | 用途 |
+| --- | --- |
+| `create` | 保存任务 ID 及有序步骤 |
+| `next_step` | 取出第一个未完成步骤 |
+| `claim` | 使用宿主预先生成并保存的令牌原子领取步骤 |
+| `commit_local` | 同一事务提交业务变更及对应回执 |
+| `receipt` | 读取已提交结果，或返回待核对状态 |
+| `recover_local` | 宿主确认旧进程已退出后，核对原领取结果 |
+
+可直接运行的完整 Python 示例见[英文首页](README.md#a-minimal-api-example)。恢复前，宿主必须保存原令牌并独立确认原执行进程已退出，超时不能作为退出证明。恢复后再次领取需要新令牌并消耗新的尝试次数。`next_step()` 返回 `None` 可能表示完成、失败或等待恢复，需进一步读取 `workflow_status` 和 `receipt`。完整参数及返回状态见 [API 文档](docs/API.md)。
+
+## 工作方式
 
 ```mermaid
 flowchart LR
-    H[受信宿主] --> C[Checkpoints]
-    C --> Q[按序领取步骤与预算]
+    H[宿主与执行进程] --> C[Checkpoints API]
+    C --> W[有序步骤与领取令牌]
     C --> T[同一SQLite事务]
-    T --> E[本地业务变更]
-    T --> R[回执和任务进度]
-    Q --> D[(SQLite)]
+    T --> E[本地业务数据]
+    T --> R[执行回执及任务进度]
+    W --> D[(SQLite)]
     E --> D
     R --> D
+    H -->|确认原进程退出及原令牌| C
 ```
 
-| 接口 | 用途 |
-|---|---|
-| `create` | 持久保存任务和步骤，同 ID 不同内容拒绝 |
-| `next_step` | 只取第一个未完成的步骤 |
-| `claim` | 宿主预先生成并保存令牌，原子领取尝试，记录 UTC 日预算 |
-| `commit_local` | 通过预授权业务表的 LocalSQL 结构化接口，同事务提交变更和回执；每次领取最多执行一次回调 |
-| `receipt` | 读取真实提交回执，running 视为未知 |
-| `recover_local` | 宿主确认原 worker 退出且提供启动前已保存令牌后，可恢复已知本地任务；再领取必须新令牌 |
-
-完整可复制的 API 示例见[英文首页](README.md#a-minimal-api-example)或 [API 文档](docs/API.md)。
+受信任回调通过 `LocalSQL.select`、`insert`、`update` 和 `delete` 操作宿主明确授权的普通业务表，事务由 StepSeal 管理。SQL 操作失败会阻止本次回调继续写入。只有成功提交的本地事务才产生已提交回执；即使进程来不及返回结果就退出，也可以读取该回执而不重复写入。
 
 ## 实际测试
 
-上一开发预览版在 Windows CPython 3.12.7、SQLite 3.45.3 环境下，源代码及独立安装环境各通过 37 项测试。当前 beta 候选版在 Windows CPython 3.13.9、SQLite 3.51.0 环境下，源代码及独立安装环境同样各通过 37 项测试。另在隔离 Linux CPython 3.12.16、SQLite 3.55.0 环境独立复验：源码 37/37，离线构建的 wheel 在全新虚拟环境安装后 37/37，示例在重开数据库后保留三条不同的记录。包括 8 线程竞争只领取一次、真实子进程在提交前退出的回滚、提交后退出的回执恢复、领取后回执丢失的恢复、约束回滚后捕获异常继续执行的拒绝、日预算、截止时间、旧令牌拒绝。上一开发预览版 GitHub Actions [第 52465708051 次运行](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051) 验证了提交 `75812e3f8f92adb8604fc996ca844bef36b85225`：Ubuntu、Windows、macOS 与 Python 3.10、3.11、3.12、3.13 的 12 个矩阵任务全部成功，均通过安装、回归测试及示例运行。
+```sh
+python -m unittest discover -s tests -v
+```
 
-Beta 测试提交 `e797704b19c76b9030de7bb9fee9366535820563` 的 [CI 52553848679](https://github.com/sbtook/stepseal-sqlite/actions/runs/52553848679) 在第 4 次尝试中达到最终 12/12 成功：只补跑了先前取消的 macOS/Python 3.11 任务，其他 11 项沿用已成功的结果。独立审查结论仅认可该固定提交的源码和 CI 证据，不涉及此后的文档修订或发布决定。以上结果仅对应各自固定提交、测试环境与合成数据，并不代表生产就绪。
+回归覆盖真实子进程在提交前、提交后、领取后退出；8 线程竞争领取；旧令牌拒绝；约束回滚；时钟、截止时间、预算和回执一致性。全部使用合成数据。
 
-## 安全与适用边界
+| 验证 | 结果 |
+| --- | --- |
+| Beta 源码及独立 wheel 安装：Windows CPython 3.13.9 / SQLite 3.51.0 | 各 37/37 |
+| Beta 源码及独立 wheel 安装：Linux CPython 3.12.16 / SQLite 3.55.0 | 各 37/37，示例通过 |
+| Ubuntu、Windows、macOS × Python 3.10–3.13，[CI 52553848679](https://github.com/sbtook/stepseal-sqlite/actions/runs/52553848679) | 提交 [`e797704`](https://github.com/sbtook/stepseal-sqlite/commit/e797704b19c76b9030de7bb9fee9366535820563) 最终 12/12 |
+| 同一跨平台矩阵，[CI 53252966536](https://github.com/sbtook/stepseal-sqlite/actions/runs/53252966536) | 提交 [`89b0497`](https://github.com/sbtook/stepseal-sqlite/commit/89b049731b1632538d465a558a12e2e4a202a403)（文档更新）12/12 |
 
-仅支持受信宿主预建并明确授权的普通业务表。回调不再接触裸 SQLite 连接，只能调用结构化 LocalSQL 的 select/insert/update/delete；禁任意 SQL/DDL、回调内事务控制、触发器与外键业务表。SQL 操作失败会毒化整个回调，即使捕获异常也不能继续写入。禁止执行模型生成的任意 Python、不支持外部文件、网络或其他连接。此边界针对受信宿主防误用，并非恶意 Python 沙箱。旧 worker 必须由宿主实际确认退出；超时不能作为恢复依据。无外部 API 的 exactly-once 保证，无身份认证、权限、加密、资源管理、模型或语义判断系统。数据库属于一个信任边界，不能直接交给未授权参与者。next_step 返回 None 可能已完成、失败或等待恢复，应用应读取 workflow_status/receipt。时钟回退失败关闭；正常观察到的最大时间在可处理的事务回滚与重开后仍持久化。时钟源不可用会抛 ClockUnavailable；若时钟下限持久化失败，当前实例暂停写入，须宿主依据自己保留的可信时间下限执行明确核对。崩溃无法重建未观察时间或证明未成功持久化的时间。前序已完成回执缺失或不一致则阻止后续领取与回调，须从可信备份或应用记录核对，禁止伪造回执。回执锁争用返回未知，绝非未提交证明。使用新数据库（上一未发布候选 schema 不兼容）；未验证跨设备分布式及长期升级兼容性。
+当前包版本为 `0.1.0b1` Beta 候选版，从源码安装。尚未宣布 GitHub 预发布包或软件包索引发布。以上结果只对应明确测试的版本与环境，不代表生产环境验证。历次结果、独立审查范围及复现方法见[测试记录](docs/VALIDATION.md)。
 
-本项目采用 [MIT 许可证](LICENSE)，版权归属 sbtook（2026）。仓库名称与包名不代表已取得注册或商标权；暂不承诺生产支持或长期兼容性。详见[项目来源](PROVENANCE.md)与[安全说明](SECURITY.md)。
+## 适用边界
+
+- 仅面向受信宿主内共享一个本地 SQLite 数据库的同步 Python 回调。回调中只能使用规定的结构化业务表操作，不能执行模型生成的任意代码、任意 SQL、DDL、外部 API、文件操作或其他数据库连接。不支持视图、虚表、触发器和外键业务表。
+- 不是分布式任务框架或安全沙箱。SQLite 事务之外的外部动作不保证只执行一次。没有回执或结果未知，不能证明外部效果未发生。
+- 进程退出核对、认证、权限、备份及时钟核对由宿主负责。时钟持久化失败或回执不一致时，应停下并使用可信记录核对，不能伪造回执或将超时认定为回滚。
+- 数据库应保存在本地，避免未授权访问。JSON 结果最大 64 KiB。Beta schema 与旧的未发布候选不兼容，需要新数据库；尚未提供迁移及生产兼容承诺。
+
+## 参与项目
+
+如果你有一个难以从中断处恢复的本地任务，欢迎反馈实际场景，或者提交可独立复现的测试问题。主要代码在 [`src/stepseal_sqlite/`](src/stepseal_sqlite)，示例与测试分别在 [`examples/`](examples) 和 [`tests/`](tests)。后续优先完善恢复示例、包分发及兼容性测试，不以分布式能力为目标。
+
+[贡献指南](CONTRIBUTING.md) · [版本记录](CHANGELOG.md) · [安全说明](SECURITY.md) · [源码说明](PROVENANCE.md) · [MIT 许可证](LICENSE)

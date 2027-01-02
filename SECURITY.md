@@ -12,4 +12,4 @@ A useful report includes the tested version/platform, safe fictional reproductio
 
 ## Supported versions
 
-`0.1.0b1` is a beta candidate with no formal security-support commitment. The earlier second independent review did not complete; ordinary local tests are not independent acceptance or security assurance, a migration compatibility policy or a production-readiness claim.
+`0.1.0b1` is a beta candidate with no formal security-support commitment. The fixed beta source and CI evidence were independently reviewed; see [Validation](docs/VALIDATION.md) for the exact commit and scope. Passing tests and source review do not provide sandbox guarantees, production security assurance, migration compatibility or a support commitment.

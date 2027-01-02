@@ -6,7 +6,7 @@
 
 A lightweight, SQLite-backed workflow checkpoint library for trusted Python applications. Persist ordered steps, claim attempts atomically and recover after a verified worker exit. A single transaction commits your local SQL effect and its receipt. No resident model, external service or runtime package dependencies are required.
 
-> **Status:** MIT-licensed beta candidate, `0.1.0b1` (planned GitHub prerelease tag `v0.1.0-beta.1`). Earlier independent review identified material defects, and a second independent review did not complete; there is no independently accepted verdict. This beta candidate preserves the preceding development preview's implementation and tests; it changes version metadata and release documentation only. Source and installed-wheel tests have passed locally; GitHub Actions [CI run 52465708051](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051) passed all 12 jobs for the preceding preview's tested commit [75812e3](https://github.com/sbtook/stepseal-sqlite/commit/75812e3f8f92adb8604fc996ca844bef36b85225). A fresh CI run and independent acceptance are required for the exact beta candidate before release. This is not production-ready or a published package-index distribution.
+> **Status:** MIT-licensed beta candidate, `0.1.0b1` (planned GitHub prerelease tag `v0.1.0-beta.1`). Earlier independent review identified material defects, and a second independent review did not complete. This beta candidate preserves the preceding development preview's implementation and tests; it changes version metadata and release documentation only. Source and installed-wheel tests have passed locally. GitHub Actions [CI run 52553848679](https://github.com/sbtook/stepseal-sqlite/actions/runs/52553848679) passed all 12 jobs for the tested beta commit [e797704](https://github.com/sbtook/stepseal-sqlite/commit/e797704b19c76b9030de7bb9fee9366535820563) after the previously cancelled macOS/Python 3.11 job was rerun successfully. Independent review accepted the source and CI evidence for that fixed commit only. Release approval remains separate and pending. This candidate is not yet released, production-ready or a published package-index distribution.
 
 ## Why this component?
 
@@ -99,12 +99,14 @@ The callback operates through structured `LocalSQL.select`, `insert`, `update`, 
 | --- | --- |
 | Preceding development preview: Windows, CPython 3.12.7, SQLite 3.45.3 | 37/37 regression tests passed from source; 37/37 from an installed wheel in a clean venv |
 | Beta candidate: Windows, CPython 3.13.9, SQLite 3.51.0 | 37/37 regression tests passed from source; 37/37 from an installed wheel in a clean venv |
+| Beta candidate: Linux, CPython 3.12.16, SQLite 3.55.0 (independent reproduction) | 37/37 from source; 37/37 from an offline-built wheel installed in a clean venv; demo produced three distinct rows |
 | Local process interruption | Child exit before commit rolled back; child exit after commit preserved the receipt; exit after claim recovered using host pre-saved token |
 | Concurrency | Eight competing threads produced a single claimed attempt |
 | Demo | Three distinct committed records after reopening the checkpoint |
-| Ubuntu / Windows / macOS, Python 3.10–3.13 | [CI run 52465708051](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051): 12/12 jobs passed installation, regression tests and the example at commit `75812e3` |
+| Preceding preview: Ubuntu / Windows / macOS, Python 3.10–3.13 | [CI run 52465708051](https://github.com/sbtook/stepseal-sqlite/actions/runs/52465708051): 12/12 jobs passed installation, regression tests and the example at commit `75812e3` |
+| Beta candidate: Ubuntu / Windows / macOS, Python 3.10–3.13 | [CI run 52553848679](https://github.com/sbtook/stepseal-sqlite/actions/runs/52553848679), attempt 4: 12/12 final successful jobs at commit `e797704` (one previously cancelled job rerun) |
 
-The earlier audit reproduced an escaped write after a constraint rollback; corresponding revised structured capability regression demonstrates zero escaped writes and one effect after verified recovery. A separate re-review is required before publication. These results are from synthetic fixtures on a local database, not production validation or an independent guarantee. See [validation](docs/VALIDATION.md).
+The earlier audit reproduced an escaped write after a constraint rollback; corresponding revised structured capability regression demonstrates zero escaped writes and one effect after verified recovery. Independent Linux reproduction and review of the fixed beta source and CI evidence are complete; a separate release decision is required before publication. These results are from synthetic fixtures on a local database, not production validation or a guarantee beyond the tested commit and environments. See [validation](docs/VALIDATION.md).
 
 ## Scope and limitations
 
